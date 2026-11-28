@@ -29,3 +29,27 @@ Let each chapter answer one question. End each runnable lab with a reproduction 
 Start by launching and exiting a virtual PC without a disk. Distinguish the QEMU host process from the guest CPU, memory, and firmware. Then boot the supplied raw disk fixture and trace its distinctive message: the BIOS loads the boot sector, the sector writes to the virtual serial port, and QEMU routes those bytes to the host terminal. Compare the two runs by looking for the fixture’s message, not by expecting identical firmware output on every setup.
 
 Readers don’t need Linux, a compiler, or x86 assembly for this chapter. Leave them with the next question: where in memory does the BIOS load code from disk, and how can we see it?
+
+## Early chapter roadmap
+
+These titles and chapter boundaries are provisional. The first two walkthroughs belong to Chapter 1; building the supplied fixture is maintainer work at that point, not a reader prerequisite.
+
+### Part I — The First Byte
+
+1. **Meet the Machine.** What ran when QEMU started? Launch without a disk, then boot the supplied image and trace `boot: hello` from the guest’s serial port to the host terminal.
+2. **Catch the BIOS Handoff.** Where does the BIOS put the boot sector, and when does it start running? Pause the guest at the handoff and compare the bytes in guest memory with the beginning of the disk image.
+3. **Write a Boot Sector.** What does it take to print our own message? Introduce just enough assembly to build a boot sector, write to the serial port, and boot an image with a different greeting.
+
+### Part II — A Loader of Our Own
+
+4. **Load a Second Stage.** How do we run more code than fits in one sector? Read a second stage from disk into memory, distinguish its disk location from its load address, and jump to it. Give the second stage its own serial greeting.
+5. **Enter Protected Mode.** What has to change before our loader can run 32-bit code? Set up the CPU state, switch modes, and confirm that execution continues.
+6. **Hand Off to a Payload.** What can the next program assume when it starts? Define a small handoff contract and test it with a separately built payload that reports what it received.
+
+### Part III — Hand Off to Linux
+
+7. **Boot a Known-Good Kernel.** How can we tell whether a boot failure is in our loader or in the Linux setup? Use QEMU’s direct kernel boot as a diagnostic shortcut and establish a working kernel and initramfs.
+8. **Write the First Userspace Program.** What does Linux run after it starts? Put our own `/init` in the initramfs and have it report that it is running as PID 1.
+9. **Boot Linux from Our Disk.** What must our loader leave behind for Linux? Load the same kernel and initramfs from disk, pass the boot parameters and command line, and reach the same `/init` without QEMU’s shortcut.
+
+Parts IV and V stay at milestone level for now. The first checkpoint is our own boot sector printing over serial; the last checkpoint in this roadmap is Linux reaching our `/init` through our own loader.

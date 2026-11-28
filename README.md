@@ -43,3 +43,9 @@ The board uses colors to indicate work category, not status. The board columns i
 - **Blue** - Documentation tasks
 - **Yellow** - Bugs
 
+
+## Inspiration
+
+* Linux from Scratch
+* [Rob Landley's Talks](https://landley.net/talks/), specifically [Tutorial: Building the Simplest Possible Linux System](https://www.youtube.com/watch?v=Sk9TatW9ino). His [home page](https://landley.net/) has other interesting bits.
+
