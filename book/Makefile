@@ -1,10 +1,13 @@
 
 .PHONY: pdf clean
 
+QUARTO_FILES := _quarto.yml $(wildcard *.qmd)
+LAB_FILES    := ../labs/00-snippet/example.asm
+
 pdf: _book/From-Reset-to-PID-1.pdf
 
 
-_book/From-Reset-to-PID-1.pdf: _quarto.yml index.qmd ../labs/00-snippet/example.asm
+_book/From-Reset-to-PID-1.pdf: $(QUARTO_FILES) $(LAB_FILES)
 	quarto render --to typst
 
 

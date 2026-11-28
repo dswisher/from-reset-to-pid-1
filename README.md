@@ -7,13 +7,14 @@ The plan is to start with a simple "Hello World" and work our way up.
 ## Documenting the Journey
 
 I am going to try and document the journey, mainly for future me, as I tend to set projects aside for long periods of time.
-Right now, I plan to use Quarto to generate the documentation, and I installed it with brew:
+Right now, I plan to use [Quarto](https://quarto.org/) to generate the documentation, in [book form](https://quarto.org/docs/books/).
+I installed Quarto with homebrew:
 
 ```shell
 brew install quarto
 ```
 
-To generate the PDF, go into the book directory and use the Makefile:
+To generate the book PDF, go into the `book` directory and use the Makefile:
 
 ```shell
 cd book

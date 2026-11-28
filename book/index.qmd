@@ -1,6 +1,8 @@
-# Index
+# Preface {.unnumbered}
 
-What goes here?
+This is a journey to learn more about how Linux works under the hood.
+Rather than just picking apart the Linux code (which is all open source), this takes a different path: building
+something similar from the ground up, to see how it is put together.
 
 ```{.asm include="../labs/00-snippet/example.asm" snippet="example"}
 ```

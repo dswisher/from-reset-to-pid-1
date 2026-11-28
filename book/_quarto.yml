@@ -7,9 +7,15 @@ book:
   date: "11/28/2026"
   chapters:
     - index.qmd
+    - part: "The First Byte"
+      chapters:
+        - meet-the-machine.qmd
 
 format:
-  typst: default
+  typst:
+    include-before-body:
+      text: |
+        #set par(spacing: 1.5em, first-line-indent: 0pt)
   html:
     theme: cosmo
 

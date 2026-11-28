@@ -1,0 +1,85 @@
+# Meet the Machine
+
+We need a place to play, as we don't want to run the risk of breaking your existing machine.
+So, we use an emulator, called QEMU.
+
+The installation on macOS can be done using Homebrew:
+
+```bash
+brew install qemu
+```
+
+I am using version 11.1.3. To check which version of QEMU you installed:
+
+```bash
+qemu-system-x86_64 --version
+```
+
+On my machine, it printed:
+
+```text
+QEMU emulator version 11.1.3
+Copyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers
+```
+
+## Running a Virtual Machine
+
+To run a virtual machine, use the following:
+
+```bash
+qemu-system-x86_64 -accel tcg -nographic -nic none
+```
+
+::: {.callout-important}
+## How to exit QEMU
+
+Press **Ctrl+A**, release both keys, then press **x**.
+:::
+
+A CPU architecture describes the instructions a processor understands.
+My Apple Silicon Mac uses Arm64, and is running macOS 27.2.1.
+The virtual PC we’ll use in this book has an x86-64 CPU, like those found in many Intel and AMD PCs.
+QEMU uses software to run the guest’s x86 instructions on my Arm Mac, so we can work with the same kind of virtual PC even if our host computers are different.
+
+Let's break this command down a bit.
+The machine on which you run the command is the *host*.
+The virtual machine (x86) is the *guest*.
+
+* `qemu-system-x86_64` - starts a virtual PC (the guest) with an x86-64-capable CPU.
+* `-accel tcg` - Uses QEMU’s software CPU emulation rather than hardware virtualization, since I'm on a Mac with Apple Silicon.
+* `-nographic` - Opens no graphical window and routes the guest’s serial console and the QEMU monitor to your terminal.
+* `-nic none` - Tells QEMU not to create a default virtual network card for the guest.
+
+
+This is what I saw when I ran it:
+
+```
+SeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+Booting from Hard Disk...
+Boot failed: could not read the boot disk
+
+Booting from Floppy...
+Boot failed: could not read the boot disk
+
+Booting from DVD/CD...
+Boot failed: Could not read from CDROM (code 0003)
+No bootable device.
+```
+
+QEMU runs as a program on your machine (the host, a Mac in my case).
+It sets up a virtual PC (guest) with a CPU, memory, and devices, and makes the BIOS (firmware) available in the guest’s address space.
+When the virtual CPU starts, its first instructions come from the BIOS.
+In this run, the firmware is SeaBIOS.
+
+We could tell QEMU to run a different bit of firmware with the `--bios` flag, but that is not something we will explore.
+
+The BIOS looks for a device it can boot from.
+We didn’t attach a disk image, so it found nothing bootable.
+A raw disk image is a file on the host that QEMU presents to the guest as a disk.
+In the next experiment, we’ll attach a disk image whose first block contains a tiny program.
+That block is called the boot sector.
+The BIOS will read it into guest memory, then hand control to the program inside it.
+
+Our code will write a message to the guest’s serial port, and QEMU will relay it to this terminal.
+Without the disk, you may see different firmware messages than I did, but you won’t see a message from our boot sector.
+

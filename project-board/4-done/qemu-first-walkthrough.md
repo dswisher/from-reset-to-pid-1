@@ -4,6 +4,7 @@ color: purple
 priority: high
 depends_on:
   - quarto-book-setup
+done: 2026-11-28
 ---
 
 # Install QEMU and take a first look at the virtual PC
@@ -19,7 +20,7 @@ Add the opening of “Meet the machine” to the Quarto book: take a reader from
 
 ## Acceptance criteria
 
-- [ ] The book gives tested install and version-check commands for the reference host, a copyable launch command, a short description of expected behavior, and the exit keys.
-- [ ] The walkthrough explains what runs on the host, what runs in the guest, and how disk and serial I/O fit in. It renders legibly in the PDF.
+- [x] The book gives tested install and version-check commands for the reference host, a copyable launch command, a short description of expected behavior, and the exit keys.
+- [x] The walkthrough explains what runs on the host, what runs in the guest, and how disk and serial I/O fit in. It renders legibly in the PDF.
 
 Booting the supplied raw disk fixture and comparing that run against the no-disk run belong on a follow-up card. No guest OS or assembler is required here.
