@@ -1,0 +1,18 @@
+project:
+  type: book
+
+book:
+  title: "From Reset to PID 1"
+  author: "Doug Swisher"
+  date: "11/28/2026"
+  chapters:
+    - index.qmd
+
+format:
+  typst: default
+  html:
+    theme: cosmo
+
+filters:
+  - filters/check-snippets.lua
+  - include-code-files

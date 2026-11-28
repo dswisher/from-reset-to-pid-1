@@ -1,0 +1,6 @@
+# Index
+
+What goes here?
+
+```{.asm include="../labs/00-snippet/example.asm" snippet="example"}
+```
