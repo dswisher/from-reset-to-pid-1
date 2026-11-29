@@ -2,15 +2,16 @@
 
 *Working outline for authors; not part of the rendered book. See the [project board](../project-board/) for implementation tasks. Chapter names, order, and scope may change as the labs take shape.*
 
-Write a hands-on book about how a small Linux system comes to life. Start with a virtual machine and a boot sector, write a loader that starts a real Linux kernel, and build up userspace one experiment at a time. At each handoff, ask: **Who runs next, and what does the previous stage have to leave behind?**
+Write a hands-on book about how a small Unix-like system comes to life. Start with a virtual machine and a boot sector, write a loader that starts our own kernel, and build up userspace one experiment at a time. Use Linux as a reference, not a binary compatibility target. At each handoff, ask: **Who runs next, and what does the previous stage have to leave behind?**
 
 ## Milestones
 
 - **First chapter:** Launch QEMU, boot the supplied raw disk image, then rebuild it and see our own greeting in the host terminal.
-- **Loader milestone:** Run both stages of our loader from one raw disk image.
-- **Core milestone:** Boot an existing Linux kernel and initramfs from our disk image with our own loader. Reach an `/init` we wrote and explain the handoffs from firmware to loader to kernel to userspace.
-- **Userspace milestone:** Boot to an interactive shell and run small, reproducible experiments inside the guest.
-- **Capstone:** From inside the guest, download and verify a pinned release of a small open-source text game, compile it, and play it. Favor a dependency-light C game that works over the serial console; NetHack is a stretch goal.
+- **Loader milestone:** Run both stages from one raw disk image, then enter 32-bit protected mode and call freestanding C from the same stage 2 binary.
+- **Kernel milestone:** Boot a kernel we wrote. See a serial greeting, then deliberately trigger an exception and see the kernel report it.
+- **PID 1 milestone:** Start our own `/init` in user mode from a preloaded RAM filesystem and have it print through a system call.
+- **Userspace milestone:** Reach an interactive shell over serial, launch a host-built text game, and return to the shell when it exits.
+- **Capstone:** Use a C compiler running inside the guest to build and run `hello.c`, then build and play a small open-source text game such as `trek`. The host can fetch and verify the pinned sources and put them in the boot image; the guest does the compiling. The compiler does not have to rebuild itself.
 
 ## Chapter roadmap
 
@@ -20,14 +21,17 @@ Let each chapter answer one question. End each runnable lab with a reproduction 
 2. **Debug the BIOS Handoff.** Where does the BIOS put the boot sector, and how can we tell when it starts running? Use QEMU’s debugging facilities to pause at the boot-sector entry point, compare the bytes in guest memory with the beginning of the supplied disk image, then resume and see `boot: hello`. Distinguish a disk offset from a guest memory address.
 3. **Load a Second Stage.** How do we run more code than fits in one sector? Read a second stage from disk into memory, distinguish its disk location from its load address, and jump to it. Give the second stage its own serial greeting.
 4. **Enter Protected Mode.** What has to change before our loader can run 32-bit code? Set up the CPU state, switch modes, and confirm that execution continues.
-5. **Hand Off to a Payload.** What can the next program assume when it starts? Define a small handoff contract and test it with a separately built payload that reports what it received.
-6. **Boot a Known-Good Kernel.** How can we tell whether a boot failure is in our loader or in the Linux setup? Use QEMU’s direct kernel boot as a diagnostic shortcut and establish a working kernel and initramfs.
-7. **Write the First Userspace Program.** What does Linux run after it starts? Put our own `/init` in the initramfs and have it report that it is running as PID 1.
-8. **Boot Linux from Our Disk.** What must our loader leave behind for Linux? Load the same kernel and initramfs from disk, pass the boot parameters and command line, and reach the same `/init` without QEMU’s shortcut.
+5. **Call C from Stage 2.** What does C need before it can run without an operating system? Link the mode-switch assembly and freestanding C into one stage 2 binary. Set up the stack, call `stage2_main()`, and print a greeting from C.
+6. **Boot Our Own Kernel.** Where does the loader's job end? Have stage 2 load a separately built kernel and hand it control under a small, documented contract. Print a distinct greeting from the kernel over serial.
+7. **Handle a CPU Exception.** What happens when kernel code faults? Install an exception handler, trigger a known exception deliberately, and report it over serial instead of silently rebooting.
+8. **Reach PID 1.** What makes a program a userspace process? Set up memory protection and a minimal system call interface. Load `/init` from a preloaded RAM filesystem, enter user mode, and have it print through a system call.
+9. **Run a Shell and a Game.** What does a program need from the kernel and C library? Add enough process, file, and serial console support for a simple shell to launch a host-built game and regain control when it exits.
+10. **Build Inside the Guest.** What does a compiler need from our OS? Cross-build a small compiler for the guest, then use it to compile and run `hello.c` before building the game inside the guest.
 
-## Later labs
+## Scope and open questions
 
-Chapter boundaries after the Linux handoff are still open.
-
-- **Explore userspace:** Start and reap children, use pipes and file descriptors, mount `/proc`, explore devices, terminals, and shell job control, and change one kernel setting.
-- **Build inside the guest:** Get the guest online, install build tools, compile hello-world, then download, verify, build, and play the capstone game.
+- Keep the target to 32-bit x86 in QEMU with a serial console. Preload programs and sources at boot, and use a writable RAM filesystem for build output. Graphics, networking, USB, and a persistent disk filesystem aren't required.
+- Pick the exact game early and use its source to work out which C library functions the guest needs. Start with a dependency-light game that plays over serial without a full-screen terminal library.
+- Investigate the compiler port early. TinyCC is a candidate because it includes an assembler and linker; check its 32-bit x86 support and what it expects from the OS and C library before committing to it.
+- Use projects such as xv6 as references. When borrowing code, track its source and license.
+- Chapter boundaries after the loader are tentative. Booting stock Linux can be a comparison exercise, but isn't on the critical path.

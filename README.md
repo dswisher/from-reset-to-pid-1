@@ -1,7 +1,9 @@
 # From Reset to PID 1
 
-This is an exploration of how something like Linux boots, using QEMU.
-The plan is to start with a simple "Hello World" and work our way up.
+Build a small Unix-like operating system from scratch in QEMU, starting with a
+boot sector that prints a greeting and working up to a kernel, a shell, and a
+text game compiled inside the guest. Linux is a reference, not a compatibility
+target. See the [book outline](book/outline.md) for the roadmap.
 
 
 ## Documenting the Journey
@@ -48,4 +50,3 @@ The board uses colors to indicate work category, not status. The board columns i
 
 * Linux from Scratch
 * [Rob Landley's Talks](https://landley.net/talks/), specifically [Tutorial: Building the Simplest Possible Linux System](https://www.youtube.com/watch?v=Sk9TatW9ino). His [home page](https://landley.net/) has other interesting bits.
-
