@@ -2,7 +2,7 @@
 .PHONY: pdf clean
 
 QUARTO_FILES := _quarto.yml $(wildcard *.qmd)
-LAB_FILES    := ../labs/00-snippet/example.asm
+LAB_FILES    := ../labs/01-boot-hello/boot.asm
 
 pdf: _book/From-Reset-to-PID-1.pdf
 

@@ -9,7 +9,7 @@ book:
     - index.qmd
     - part: "The First Byte"
       chapters:
-        - meet-the-machine.qmd
+        - 01-meet-the-machine.qmd
 
 format:
   typst:

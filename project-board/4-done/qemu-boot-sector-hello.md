@@ -4,6 +4,7 @@ color: purple
 priority: high
 depends_on:
   - qemu-first-walkthrough
+done: 2026-11-28
 ---
 
 # Boot a Hello World disk image in QEMU
@@ -18,8 +19,8 @@ Create a tiny program that runs directly from a BIOS boot sector and prints `boo
 
 ## Acceptance criteria
 
-- [ ] A maintainer can regenerate the raw disk image from the checked-in source using documented steps.
-- [ ] A reader can boot the supplied image on the reference host without an assembler, recognize `boot: hello`, and exit QEMU.
-- [ ] The chapter contrasts the disk and no-disk runs, distinguishes the program’s message from firmware output, and renders legibly in the PDF.
+- [x] A maintainer can regenerate the raw disk image from the checked-in source using documented steps.
+- [x] A reader can boot the supplied image on the reference host without an assembler, recognize `boot: hello`, and exit QEMU.
+- [x] The chapter contrasts the disk and no-disk runs, distinguishes the program’s message from firmware output, and renders legibly in the PDF.
 
 No guest OS or second-stage loader is needed. Save the assembly and boot-sector layout walkthrough for a later card.
