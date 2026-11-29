@@ -7,9 +7,7 @@ book:
   date: "11/28/2026"
   chapters:
     - index.qmd
-    - part: "The First Byte"
-      chapters:
-        - 01-meet-the-machine.qmd
+    - 01-meet-the-machine.qmd
 
 format:
   typst:

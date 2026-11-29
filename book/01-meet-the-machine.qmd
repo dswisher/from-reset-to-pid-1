@@ -134,6 +134,49 @@ boot: hello
 
 SeaBIOS prints the boot status.
 Our boot sector prints "boot: hello" to the guest’s serial port, and QEMU relays it to your terminal.
+For each byte in the greeting, the program waits until COM1 is ready to transmit, then writes the byte to the port.
 
 As before, use `ctrl+a` and `x` to exit QEMU.
+
+
+## Changing the Greeting
+
+To change the greeting, you will need to install the assembler.
+On macOS, this is straightforward, using Homebrew:
+
+```shell
+brew install nasm
+```
+
+Then, edit the greeting string that was shown above, choosing whatever greeting you wish.
+Remember that the length of the boot sector is limited, so you can't go too crazy.
+Perhaps something like:
+
+```nasm
+greeting: db 13, 10, 'boot: happy holidays', 13, 10, 0
+```
+
+Save the file, and then rebuild the image.
+Go into the `labs/01-boot-hello` folder, and run `make`, which should output the following.
+
+```text
+nasm -f bin -o boot.img boot.asm
+```
+
+Note that this overwrites the original `boot.img`.
+
+Then, from the repository root, run QEMU, just like before:
+
+```shell
+qemu-system-x86_64 -accel tcg -nographic -nic none \
+  -drive file=labs/01-boot-hello/boot.img,format=raw
+```
+
+That should print out our new greeting.
+
+```text
+SeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+Booting from Hard Disk..
+boot: happy holidays
+```
 
