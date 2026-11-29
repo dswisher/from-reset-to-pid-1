@@ -1,6 +1,7 @@
 ---
 type: story
 color: purple
+done: 2026-11-29
 depends_on:
   - write-boot-sector
 ---
@@ -11,9 +12,9 @@ Write Chapter 3. Show how a BIOS boot sector can run code that isn't part of the
 
 ## Acceptance criteria
 
-- [ ] The lab has repeatable commands to assemble both stages, build one raw disk image, and boot it in QEMU without changing Chapter 1's fixture.
-- [ ] The chapter explains where stage 2 lives on disk, where stage 1 loads it in guest memory, and how control reaches it. The walkthrough does not require a debugger.
-- [ ] A short expected transcript distinguishes stage 1 from stage 2. Readers can change the stage 2 greeting, rebuild, and see the new message.
-- [ ] The walkthrough renders legibly in the PDF.
+- [x] The lab has repeatable commands to assemble both stages, build one raw disk image, and boot it in QEMU without changing Chapter 1's fixture.
+- [x] The chapter explains where stage 2 lives on disk, where stage 1 loads it in guest memory, and how control reaches it. The walkthrough does not require a debugger.
+- [x] A short expected transcript distinguishes stage 1 from stage 2. Readers can change the stage 2 greeting, rebuild, and see the new message.
+- [x] The walkthrough renders legibly in the PDF.
 
 Keep both stages in real mode. Filesystems, protected mode, and the Linux handoff are out of scope.

@@ -1,0 +1,92 @@
+# Load a Second Stage
+
+## Background
+
+In chapter 1, we saw how the BIOS seeks out and loads a single disk sector, which limits
+our code to less than 512 bytes. That isn't much room to do meaningful work, so these systems
+leverage a **second stage boot loader**. The first stage has the responsibility of loading
+the second stage into memory, and jumping to it. The second stage is not bound by the
+single sector limit, so it can be larger.
+
+When booting from a hard disk, a legacy PC BIOS loads the disk’s first sector at physical address 0x7C00 and transfers control to it.
+(The first IBM PCs supported 32KB configurations, so 0x7C00 thru 0x7FFF was the top of memory.)
+
+The first stage chooses where to load the second stage into memory.
+In our case, we have chosen 0x8000.
+
+```{.asm include="../labs/03-second-stage/stage1.asm" snippet="address"}
+```
+
+## The Code
+
+The assembly files for the new boot loaders are both in `labs/03-second-stage`.
+
+The first stage, `stage1.asm` does a few things.
+First, it initializes registers and sets up the stack pointers:
+
+```{.asm include="../labs/03-second-stage/stage1.asm" snippet="init"}
+```
+
+Next, it initializes the serial port and prints "stage 1: loading stage 2".
+Then, it loads the second sector from disk:
+
+```{.asm include="../labs/03-second-stage/stage1.asm" snippet="load"}
+```
+
+## Building and running
+
+To build the disk image, open a terminal prompt and change your working directory to the `labs/03-second-stage` directory, then simply run `make`, which should show the following:
+
+```text
+nasm -f bin -o stage1.img stage1.asm
+nasm -f bin -o stage2.img stage2.asm
+cat stage1.img stage2.img > disk.img
+```
+
+Since both images are padded to 512 bytes, we simply use `cat` to combine them into one disk image.
+The first disk sector is stage 1, and the second sector is stage 2.
+
+With that disk image in hand, go back to the repository root, and run QEMU:
+
+```shell
+qemu-system-x86_64 -accel tcg -nographic -nic none \
+  -drive file=labs/03-second-stage/disk.img,format=raw
+```
+
+That should print out something like the following:
+
+```text
+SeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+Booting from Hard Disk..
+stage 1: loading stage 2
+stage 2: hello
+```
+
+This shows the greeting from stage 1, and then the message from stage 2, proving that stage 2 was loaded.
+
+
+## Exercise - Change the Greeting
+
+As an exercise, change the greeting, rebuild, and run QEMU to verify your new greeting shows up.
+The greeting is towards the end of the `stage2.asm` file:
+
+```{.asm include="../labs/03-second-stage/stage2.asm" snippet="greeting"}
+```
+
+Change that to something of your preference, then rebuild the disk image using `make`.
+Then, run QEMU again, and verify your new greeting shows up.
+I changed the greeting to "I am alive".
+
+```shell
+qemu-system-x86_64 -accel tcg -nographic -nic none \
+  -drive file=labs/03-second-stage/disk.img,format=raw
+```
+
+That should print out something like the following:
+
+```text
+SeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+Booting from Hard Disk..
+stage 1: loading stage 2
+stage 2: I am alive
+```

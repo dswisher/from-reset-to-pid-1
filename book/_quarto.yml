@@ -8,6 +8,8 @@ book:
   chapters:
     - index.qmd
     - 01-meet-the-machine.qmd
+    - 02-debug-bios-handoff.qmd
+    - 03-load-a-second-stage.qmd
 
 format:
   typst:

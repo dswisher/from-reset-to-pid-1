@@ -1,0 +1,5 @@
+
+# Exclude .img files, except the one in the first lab
+*.img
+!/01-boot-hello/boot.img
+

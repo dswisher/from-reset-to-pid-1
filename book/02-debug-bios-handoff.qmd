@@ -1,0 +1,4 @@
+# Debug the BIOS Handoff
+
+TODO - show how to use the QEMU debugging tools to trace the transition from the BIOS to the first stage boot loader.
+
