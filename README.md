@@ -25,6 +25,8 @@ make pdf
 
 The PDF is written to `book/_book/From-Reset-to-PID-1.pdf`.
 
+To preview the HTML version while editing, run `make serve` in the same directory.
+
 I am using the following add-ins:
 
 * [include-code-files](https://github.com/quarto-ext/include-code-files)
@@ -36,7 +38,7 @@ Work is tracked as Markdown cards in the `project-board` directory, using
 [markban](https://github.com/dswisher/markban). View the board with:
 
 ```sh
-markban view
+markban view project-board
 ```
 
 The board uses colors to indicate work category, not status. The board columns indicate status.

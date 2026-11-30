@@ -49,8 +49,10 @@ The source for this chapter is in `labs/03-second-stage`:
 
 Stage 1 starts much like the boot sector in Chapter 1:
 
+::: {.keep-together}
 ```{.asm include="../labs/03-second-stage/stage1.asm" snippet="init"}
 ```
+:::
 
 * The far `jmp` sets `CS` to zero, so our code doesn't depend on which of the equivalent segment:offset pairs the BIOS used to reach `0x7C00`.
 * `DS` and `SS` are set to zero, so the addresses NASM computed from `org 0x7c00` are the real memory addresses.
@@ -137,7 +139,8 @@ qemu-system-x86_64 -accel tcg -nographic -nic none \
   -drive file=labs/03-second-stage/disk.img,format=raw
 ```
 
-`make` prints the commands it runs:
+`make` prints the commands it runs.
+(Some versions of `make` also print lines saying which directory they're entering and leaving.)
 
 ```text
 nasm -f bin -o stage1.img stage1.asm

@@ -2,90 +2,79 @@
 
 ## Background
 
-In Chapter 3, stage 1 loaded stage 2 from disk and jumped to it. The jump changed
-which code was running, but it didn't change how the CPU ran it: both stages ran
-in **real mode**, the mode the BIOS left us in. This time, stage 2 will switch
-the CPU to **protected mode** and continue in a 32-bit code segment. It will
-print a message on each side of the switch so we can see how far it got.
+In Chapter 3, stage 1 loaded stage 2 from disk and jumped to it.
+The jump changed which code was running, but it didn't change how the CPU ran it: both stages ran in **real mode**, the mode the BIOS left us in.
+This time, stage 2 will switch the CPU to **protected mode** and continue in a 32-bit code segment.
+It will print a message on each side of the switch so we can see how far it got.
 
 ### Why read from disk first?
 
-Stage 1 asks the BIOS to read from disk with `INT 13h`. That service expects a
-real-mode environment. In protected mode, `INT` uses a different kind of
-interrupt table, and we aren't setting one up in this lab. So we finish the BIOS
-disk read first: by the time stage 2 switches modes, all the code and data it
-needs are already in memory.
+Stage 1 asks the BIOS to read from disk with `INT 13h`.
+That service expects a real-mode environment.
+In protected mode, `INT` uses a different kind of interrupt table, and we aren't setting one up in this lab.
+So we finish the BIOS disk read first: by the time stage 2 switches modes, all the code and data it needs are already in memory.
 
-Serial output is different. After stage 1 configures COM1, our code talks
-directly to the UART with `in` and `out` instructions. It doesn't call the BIOS,
-so our loader can keep using the same port after the switch.
+Serial output is different.
+After stage 1 configures COM1, our code talks directly to the UART with `in` and `out` instructions.
+It doesn't call the BIOS, so our loader can keep using the same port after the switch.
 
 ### How the CPU finds 32-bit code
 
-In real mode, a segment register helps form an address: the CPU shifts the
-segment value left four bits and adds an offset. That's why `0000:8000` points
-to `0x8000`. In protected mode, a segment register instead holds a **selector**.
-Our selectors refer to entries in the **Global Descriptor Table** (GDT). Each
-entry, called a descriptor, tells the CPU where a segment starts, how far it
-extends, and what it can be used for.
+In real mode, a segment register helps form an address: the CPU shifts the segment value left four bits and adds an offset.
+That's why `0000:8000` points to `0x8000`.
+In protected mode, a segment register instead holds a **selector**.
+Our selectors refer to entries in the **Global Descriptor Table** (GDT).
+Each entry, called a descriptor, tells the CPU where a segment starts, how far it extends, and what it can be used for.
 
-Our GDT has three entries: an unused null entry, an executable code segment
-with 32-bit defaults, and a writable data segment that also serves as the stack
-segment. Both usable segments start at address zero and span the full 32-bit
-address range. This is called a **flat** layout: for the low memory addresses
-we use here, the offset within either segment is also the physical address.
+Our GDT has three entries: an unused null entry, an executable code segment with 32-bit defaults, and a writable data segment that also serves as the stack segment.
+Both usable segments start at address zero and span the full 32-bit address range.
+This is called a **flat** layout: for the low memory addresses we use here, the offset within either segment is also the physical address.
 
-Setting the Protection Enable bit (`CR0.PE`) turns on protected mode, but it
-doesn't load a new code segment. A **far jump** specifies both a code selector
-and an offset. The CPU loads `CS` from the selector, picks up the 32-bit
-defaults from the code descriptor, and starts executing at the jump's target.
+Setting the Protection Enable bit (`CR0.PE`) turns on protected mode, but it doesn't load a new code segment.
+A **far jump** specifies both a code selector and an offset.
+The CPU loads `CS` from the selector, picks up the 32-bit defaults from the code descriptor, and starts executing at the jump's target.
 The code at that target then sets up its data segments and stack.
 
 ## The Code
 
 This lab lives in `labs/04-protected-mode` and leaves the Chapter 3 lab intact.
-Stage 1 still loads the second disk sector into `0x8000` and jumps there in real
-mode. Stage 2 prints `stage 2: hello` before changing modes. If you see that line
-but not the next one, you know the disk read and handoff worked, but stage 2
-didn't finish printing from protected mode.
+Stage 1 still loads the second disk sector into `0x8000` and jumps there in real mode.
+Stage 2 prints `stage 2: hello` before changing modes.
+If you see that line but not the next one, you know the disk read and handoff worked, but stage 2 didn't finish printing from protected mode.
 
 ### Set up the descriptor table
 
-In `stage2.asm`, each GDT entry occupies eight bytes. The code and data
-selectors are `0x08` and `0x10`: the byte offsets of their descriptors from the
-start of the table. The `gdtr` label marks the small record that `lgdt` reads:
-the table's size in bytes minus one, followed by its address.
+In `stage2.asm`, each GDT entry occupies eight bytes.
+The code and data selectors are `0x08` and `0x10`: the byte offsets of their descriptors from the start of the table.
+The `gdtr` label marks the small record that `lgdt` reads: the table's size in bytes minus one, followed by its address.
 
 ```{.asm include="../labs/04-protected-mode/stage2.asm" snippet="gdt"}
 ```
 
 ### Make the switch
 
-Stage 2 uses `cli` to disable maskable hardware interrupts because we don't
-have a protected-mode interrupt table. It then loads the GDT, sets bit 0 of
-`CR0` without changing the other bits, and far-jumps to `protected_entry`.
+Stage 2 uses `cli` to disable maskable hardware interrupts because we don't have a protected-mode interrupt table.
+It then loads the GDT, sets bit 0 of `CR0` without changing the other bits, and far-jumps to `protected_entry`.
 
 ```{.asm include="../labs/04-protected-mode/stage2.asm" snippet="switch"}
 ```
 
 ### Set up the 32-bit entry point
 
-`bits 32` tells NASM how to assemble this part of the file. It's not an
-instruction the CPU executes; the new code segment is what makes the CPU
-interpret these bytes with 32-bit defaults.
+`bits 32` tells NASM how to assemble this part of the file.
+It's not an instruction the CPU executes; the new code segment is what makes the CPU interpret these bytes with 32-bit defaults.
 
 ```{.asm include="../labs/04-protected-mode/stage2.asm" snippet="protected-entry"}
 ```
 
-Stage 2 loads the writable selector into its data segment registers and `SS`,
-then sets `ESP` to `0x7c00`. The stack grows downward from there, away from both
-stages. Now `call` can push a 32-bit return address, and the serial routine can
-read the greeting using `DS:ESI`. After printing, the guest CPU halts.
+Stage 2 loads the writable selector into its data segment registers and `SS`, then sets `ESP` to `0x7c00`.
+The stack grows downward from there, away from both stages.
+Now `call` can push a 32-bit return address, and the serial routine can read the greeting using `DS:ESI`.
+After printing, the guest CPU halts.
 
 ## Building and running
 
-From the repository root, build the raw disk image with NASM and `make`, then
-boot it in QEMU:
+From the repository root, build the raw disk image with NASM and `make`, then boot it in QEMU:
 
 ```shell
 make -C labs/04-protected-mode
@@ -93,8 +82,8 @@ qemu-system-x86_64 -accel tcg -nographic -nic none \
   -drive file=labs/04-protected-mode/disk.img,format=raw
 ```
 
-The Makefile assembles two 512-byte stages and joins them into `disk.img`, with
-stage 1 first. BIOS output may vary, but look for these three lines:
+The Makefile assembles two 512-byte stages and joins them into `disk.img`, with stage 1 first.
+BIOS output may vary, but look for these three lines:
 
 ```text
 stage 1 (real mode): loading stage 2
@@ -102,9 +91,10 @@ stage 2: hello
 stage 2 (32-bit protected mode): hello
 ```
 
-The first two lines come from real mode. The last comes from the code reached
-by the far jump, after stage 2 has set up its data segments and stack. QEMU
-stays open after the guest halts. To quit, press `Ctrl+a`, then `x`.
+The first two lines come from real mode.
+The last comes from the code reached by the far jump, after stage 2 has set up its data segments and stack.
+QEMU stays open after the guest halts.
+To quit, press **Ctrl+A**, release both keys, then press **x**.
 
 ## Exercise - Change the Greeting
 
@@ -113,9 +103,8 @@ In `labs/04-protected-mode/stage2.asm`, find `protected_greeting`:
 ```{.asm include="../labs/04-protected-mode/stage2.asm" snippet="protected-greeting"}
 ```
 
-Change `hello` to a short message of your own, leaving the real-mode greeting
-and the `13, 10, 0` at the end alone. Build and boot again with the same
-commands. Only the last line should change.
+Change `hello` to a short message of your own, leaving the real-mode greeting and the `13, 10, 0` at the end alone.
+Build and boot again with the same commands.
+Only the last line should change.
 
-In the next chapter, we'll use this same 32-bit entry point and stack to call
-our first C function.
+In the next chapter, we'll use this same 32-bit entry point and stack to call our first C function.

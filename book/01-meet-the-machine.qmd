@@ -71,7 +71,7 @@ It sets up a virtual PC (guest) with a CPU, memory, and devices, and makes the B
 When the virtual CPU starts, its first instructions come from the BIOS.
 In this run, the firmware is SeaBIOS.
 
-We could tell QEMU to run a different bit of firmware with the `--bios` flag, but that is not something we will explore.
+We could tell QEMU to run a different bit of firmware with the `-bios` option, but that is not something we will explore.
 
 The BIOS looks for a device it can boot from.
 We didn’t attach a disk image, so it found nothing bootable.
@@ -92,7 +92,7 @@ The assembly includes a small greeting, which we expect to see during the boot p
 ```
 
 You'll recall from the earlier boot without a disk, that it looked for a hard disk, then a floppy, then a CD.
-How does the BIOS know if the hard drive bootable?
+How does the BIOS know if the hard drive is bootable?
 
 In legacy PCs (prior to UEFI), the BIOS checks to see if the last two bytes of the sector are `55 aa`.
 The `.asm` file pads the image and then includes this signature.
@@ -136,7 +136,7 @@ SeaBIOS prints the boot status.
 Our boot sector prints "boot: hello" to the guest’s serial port, and QEMU relays it to your terminal.
 For each byte in the greeting, the program waits until COM1 is ready to transmit, then writes the byte to the port.
 
-As before, use `ctrl+a` and `x` to exit QEMU.
+As before, press **Ctrl+A**, release both keys, then press **x** to exit QEMU.
 
 
 ## Changing the Greeting
@@ -164,6 +164,11 @@ nasm -f bin -o boot.img boot.asm
 ```
 
 Note that this overwrites the original `boot.img`.
+If you want the supplied image and greeting back later, run this from the repository root:
+
+```shell
+git checkout labs/01-boot-hello
+```
 
 Then, from the repository root, run QEMU, just like before:
 

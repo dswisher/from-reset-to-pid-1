@@ -1,13 +1,8 @@
 
 .PHONY: serve pdf clean
 
-QUARTO_FILES := _quarto.yml $(wildcard *.qmd)
-LAB_FILES    := ../labs/01-boot-hello/boot.asm \
-				../labs/03-second-stage/stage1.asm \
-				../labs/03-second-stage/stage2.asm \
-				../labs/05-call-c-from-stage-2/stage2.asm \
-				../labs/05-call-c-from-stage-2/stage2.c \
-				../labs/05-call-c-from-stage-2/stage2.ld
+QUARTO_FILES := _quarto.yml $(wildcard *.qmd) $(wildcard filters/*.lua)
+LAB_FILES    := $(wildcard ../labs/*/*.asm ../labs/*/*.inc ../labs/*/*.c ../labs/*/*.ld)
 
 serve:
 	quarto preview --to html

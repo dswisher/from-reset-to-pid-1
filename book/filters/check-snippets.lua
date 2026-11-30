@@ -1,3 +1,12 @@
+-- Return the text of a line that holds only a comment, for the comment
+-- styles used in the labs: `; ...` (NASM), `// ...` and `/* ... */` (C and
+-- linker scripts).
+local function comment_text(line)
+  return line:match("^%s*;%s*(.-)%s*$")
+    or line:match("^%s*//%s*(.-)%s*$")
+    or line:match("^%s*/%*%s*(.-)%s*%*/%s*$")
+end
+
 local function check_snippet(block)
   local attrs = block.attributes
   local path = attrs.include
@@ -20,7 +29,7 @@ local function check_snippet(block)
   local line_number = 0
   for line in file:lines() do
     line_number = line_number + 1
-    local marker = line:match("^%s*;%s*(.-)%s*$")
+    local marker = comment_text(line)
     if not first and marker == "start snippet " .. name then
       first = line_number + 1
     elseif first and marker == "end snippet " .. name then
@@ -33,7 +42,7 @@ local function check_snippet(block)
   if not first or not last then
     local missing = first and "end" or "start"
     error(string.format(
-      "check-snippets: %s: missing marker '; %s snippet %s'",
+      "check-snippets: %s: missing %s marker for snippet '%s'",
       path, missing, name
     ))
   end

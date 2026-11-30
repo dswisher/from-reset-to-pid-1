@@ -1,39 +1,35 @@
-# Calling C from Stage 2
+# Call C from Stage 2
 
 ## Background
 
-In Chapter 4, stage 2 switched to 32-bit protected mode and printed a greeting
-from assembly. This time, the assembly will call a C function to print that
-greeting. It's still the same boot stage: stage 1 loads one binary in real mode,
-and that binary contains both the mode switch and the C code.
+In Chapter 4, stage 2 switched to 32-bit protected mode and printed a greeting from assembly.
+This time, the assembly will call a C function to print that greeting.
+It's still the same boot stage: stage 1 loads one binary in real mode, and that binary contains both the mode switch and the C code.
 
 ### C without an operating system
 
-When you run an ordinary C program, the operating system loads it and startup
-code runs before `main`. Here there is no operating system or C startup code.
-We build in **freestanding** mode: there is no requirement to start at `main`,
-and we can't assume a standard library that supplies functions like `printf`.
-Instead, our assembly sets up the CPU and stack, then calls a function we name
-`stage2_main`. To print, that function uses the same COM1 port as the earlier
-labs.
+When you run an ordinary C program, the operating system loads it and startup code runs before `main`.
+Here there is no operating system or C startup code.
+We build in **freestanding** mode: there is no requirement to start at `main`, and we can't assume a standard library that supplies functions like `printf`.
+Instead, our assembly sets up the CPU and stack, then calls a function we name `stage2_main`.
+To print, that function uses the same COM1 port as the earlier labs.
 
 ## Tools
 
-Keep using NASM, `make`, and QEMU from the earlier labs. We also need a
-**cross-toolchain**: tools that run on the host but build for a different
-target. On Apple Silicon, the tools run natively on ARM64 and produce
-32-bit x86 ELF objects for the guest. The `i686-elf` target doesn't assume a
-guest operating system.
+Keep using NASM, `make`, and QEMU from the earlier labs.
+We also need a **cross-toolchain**: tools that run on the host but build for a different target.
+On Apple Silicon, the tools run natively on ARM64 and produce 32-bit x86 ELF objects for the guest.
+The `i686-elf` target doesn't assume a guest operating system.
 
-On macOS, install the cross-compiler with Homebrew. It pulls in the matching
-linker and `objcopy` as dependencies:
+On macOS, install the cross-compiler with Homebrew.
+It pulls in the matching linker and `objcopy` as dependencies:
 
 ```shell
 brew install i686-elf-gcc
 ```
 
-On other hosts, use an equivalent GNU toolchain targeting `i686-elf`. Check
-that the compiler and both binary tools are on your `PATH`:
+On other hosts, use an equivalent GNU toolchain targeting `i686-elf`.
+Check that the compiler and both binary tools are on your `PATH`:
 
 ```shell
 i686-elf-gcc -dumpmachine   # Expected: i686-elf
@@ -44,38 +40,28 @@ i686-elf-objcopy --version
 ## The Code
 
 This lab lives in `labs/05-call-c-from-stage-2` and leaves Chapter 4 intact.
-Stage 1 still reads the second disk sector into memory at `0x8000` and jumps
-there. Stage 2 prints its real-mode greeting, loads the Global Descriptor
-Table, and far-jumps into a 32-bit code segment just as it did in Chapter 4.
+Stage 1 still reads the second disk sector into memory at `0x8000` and jumps there.
+Stage 2 prints its real-mode greeting, loads the Global Descriptor Table, and far-jumps into a 32-bit code segment just as it did in Chapter 4.
 
 ### Set up the call to C
 
-At `protected_entry`, the assembly loads the flat data and stack selectors
-and sets `ESP` to `0x7c00`. The stack starts at the boot sector's load address
-and grows down, away from both stages. Maskable interrupts are still off
-because we haven't installed a protected-mode interrupt table.
+At `protected_entry`, the assembly loads the flat data and stack selectors and sets `ESP` to `0x7c00`.
+The stack starts at the boot sector's load address and grows down, away from both stages.
+Maskable interrupts are still off because we haven't installed a protected-mode interrupt table.
 
-```{=typst}
-#block(breakable: false)[
-```
-
+::: {.keep-together}
 ```{.asm include="../labs/05-call-c-from-stage-2/stage2.asm" snippet="protected-entry"}
 ```
+:::
 
-```{=typst}
-]
-```
+A **calling convention** is the agreement between the caller and the function about where arguments go, which registers must survive a call, and how the stack is arranged.
+We use the 32-bit x86 System V convention:
 
-A **calling convention** is the agreement between the caller and the function
-about where arguments go, which registers must survive a call, and how the
-stack is arranged. We use the 32-bit x86 System V convention:
-
-- `stage2_main(void)` takes no arguments. `ESP` is a multiple of 16 just
-  *before* `call`. The instruction pushes a four-byte return address, so
-  the C function starts with `ESP` at `0x7bfc`.
-- `cld` clears the direction flag, as the convention requires. In particular,
-  the serial routine's `lodsb` instruction advances through the string
-  instead of moving backward.
+- `stage2_main(void)` takes no arguments.
+  `ESP` is a multiple of 16 just *before* `call`.
+  The instruction pushes a four-byte return address, so the C function starts with `ESP` at `0x7bfc`.
+- `cld` clears the direction flag, as the convention requires.
+  In particular, the serial routine's `lodsb` instruction advances through the string instead of moving backward.
 - When `stage2_main` returns, execution resumes at the assembly's halt loop.
 
 ### Print without printf
@@ -83,48 +69,43 @@ stack is arranged. We use the 32-bit x86 System V convention:
 ```{.c include="../labs/05-call-c-from-stage-2/stage2.c"}
 ```
 
-The C function passes a pointer to a string on the stack. The existing
-32-bit serial routine expects that pointer in `ESI`, so we give C a small
-assembly wrapper:
+The C function passes a pointer to a string on the stack.
+The existing 32-bit serial routine expects that pointer in `ESI`, so we give C a small assembly wrapper:
 
 ```{.asm include="../labs/05-call-c-from-stage-2/stage2.asm" snippet="c-serial"}
 ```
 
-The wrapper saves `ESI` because the caller is entitled to get its original
-value back. After `push esi`, the string pointer is eight bytes above `ESP`:
-four bytes for the saved `ESI` and four for the return address. The wrapper
-loads the pointer, calls the COM1 routine, and restores `ESI` before returning.
+The wrapper saves `ESI` because the caller is entitled to get its original value back.
+After `push esi`, the string pointer is eight bytes above `ESP`: four bytes for the saved `ESI` and four for the return address.
+The wrapper loads the pointer, calls the COM1 routine, and restores `ESI` before returning.
 
 ### Turn two object files into one stage
 
-NASM assembles `stage2.asm` into a 32-bit ELF object, even though its first
-instructions run in real mode. GCC compiles `stage2.c` into a separate object
-in freestanding mode (`-ffreestanding`). Neither object knows the final
-addresses of all the code and data it refers to. The linker resolves those
-references and lays out `stage2.elf` according to `stage2.ld`:
+NASM assembles `stage2.asm` into a 32-bit ELF object, even though its first instructions run in real mode.
+GCC compiles `stage2.c` into a separate object in freestanding mode (`-ffreestanding`).
+The Makefile passes GCC a few more options that matter here:
 
-```{=typst}
-#block(breakable: false)[
-```
+- `-Os` optimizes for size, which helps the stage fit in the sectors stage 1 reads.
+- `-fno-stack-protector` turns off stack checks that would call a support function our loader doesn't have.
+- `-fno-pie` asks for code that runs at the fixed address the linker gives it, rather than code that can be relocated at load time.
+- `-fno-unwind-tables` and `-fno-asynchronous-unwind-tables` leave out the tables that debuggers and C++ exceptions use to walk the stack.
+  They would only take up space in our flat binary.
 
+Neither object knows the final addresses of all the code and data it refers to.
+The linker resolves those references and lays out `stage2.elf` according to `stage2.ld`:
+
+::: {.keep-together}
 ```{.text include="../labs/05-call-c-from-stage-2/stage2.ld"}
 ```
+:::
 
-```{=typst}
-]
-```
+The Makefile passes the same `STAGE2_LOAD` value, `0x8000`, to stage 1 and the linker.
+The linker places `.text.entry` first so that the first byte at `0x8000` is the assembly entry point, not the C function.
+It also lays out the greeting's read-only bytes and rejects a nonempty `.bss` section: our startup code doesn't zero uninitialized global storage.
 
-The Makefile passes the same `STAGE2_LOAD` value, `0x8000`, to stage 1 and the
-linker. The linker places `.text.entry` first so that the first byte at
-`0x8000` is the assembly entry point, not the C function. It also lays out
-the greeting's read-only bytes and rejects a nonempty `.bss` section: our
-startup code doesn't zero uninitialized global storage.
-
-`objcopy` strips away the ELF container to make a flat binary. Stage 1
-doesn't read ELF headers or look up entry symbols; it just copies bytes and
-jumps to the first one. The Makefile rejects a binary larger than the
-512 bytes stage 1 reads, pads a shorter one with zeros, and appends that
-sector to the boot sector to make `disk.img`.
+`objcopy` strips away the ELF container to make a flat binary.
+Stage 1 doesn't read ELF headers or look up entry symbols; it just copies bytes and jumps to the first one.
+The Makefile rejects a binary larger than the 512 bytes stage 1 reads, pads a shorter one with zeros, and appends that sector to the boot sector to make `disk.img`.
 
 ## Building and running
 
@@ -144,16 +125,16 @@ stage 2: hello
 stage 2 (C): hello
 ```
 
-The first two lines come from real-mode assembly. The last line is the one
-requested by C, after stage 2 has entered protected mode and made the call.
-QEMU stays open after the guest halts. To quit, press `Ctrl+a`, then `x`.
+The first two lines come from real-mode assembly.
+The last line is the one requested by C, after stage 2 has entered protected mode and made the call.
+QEMU stays open after the guest halts.
+To quit, press **Ctrl+A**, release both keys, then press **x**.
 
 ## Exercise - Change the Greeting
 
-In `labs/05-call-c-from-stage-2/stage2.c`, replace `hello` with a short
-message of your own. Keep the `\r\n` at the end so the terminal starts a new
-line. Run the same `make` and QEMU commands again. Only the last line should
-change; that's how you can tell the rebuilt C code ran without using a
-debugger.
+In `labs/05-call-c-from-stage-2/stage2.c`, replace `hello` with a short message of your own.
+Keep the `\r\n` at the end so the terminal starts a new line.
+Run the same `make` and QEMU commands again.
+Only the last line should change; that's how you can tell the rebuilt C code ran without using a debugger.
 
 In the next chapter, stage 2 will load a separate kernel and hand it control.

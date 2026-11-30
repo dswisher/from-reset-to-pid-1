@@ -4,7 +4,7 @@ project:
 book:
   title: "From Reset to PID 1"
   author: "Doug Swisher"
-  date: "11/28/2026"
+  date: today
   chapters:
     - index.qmd
     - 01-meet-the-machine.qmd
@@ -26,3 +26,4 @@ format:
 filters:
   - filters/check-snippets.lua
   - include-code-files
+  - filters/keep-together.lua
