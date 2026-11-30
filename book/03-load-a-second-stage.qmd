@@ -2,40 +2,142 @@
 
 ## Background
 
-In chapter 1, we saw how the BIOS seeks out and loads a single disk sector, which limits
-our code to less than 512 bytes. That isn't much room to do meaningful work, so these systems
-leverage a **second stage boot loader**. The first stage has the responsibility of loading
-the second stage into memory, and jumping to it. The second stage is not bound by the
-single sector limit, so it can be larger.
+In Chapter 1, the BIOS read one 512-byte sector from our disk image and ran it.
+After the code, the greeting, and the two-byte signature, that doesn't leave much room for real work.
+So boot loaders are usually split in two.
+The **first stage** fits in the boot sector, and its only job is to load the **second stage** from disk and jump to it.
+The second stage isn't bound by the single-sector limit, so it can grow as the loader grows.
 
-When booting from a hard disk, a legacy PC BIOS loads the disk’s first sector at physical address 0x7C00 and transfers control to it.
-(The first IBM PCs supported 32KB configurations, so 0x7C00 thru 0x7FFF was the top of memory.)
+This raises the question we'll keep asking: who runs next, and what does the previous stage have to leave behind?
+This time, the answer is our own code on both sides of the handoff.
 
-The first stage chooses where to load the second stage into memory.
-In our case, we have chosen 0x8000.
+### Two kinds of address
 
-```{.asm include="../labs/03-second-stage/stage1.asm" snippet="address"}
-```
+When booting from a hard disk, a legacy PC BIOS loads the disk's first sector at physical address `0x7C00` and jumps to it.
+(The address dates back to early IBM PCs with 32KB of memory. `0x7C00` through `0x7FFF` is the last 1KB of that, which left room for the boot sector plus a little space for its data and stack.)
+
+Our second stage needs two locations, and it helps to keep them apart:
+
+* A **disk location**, which says where the bytes are stored in the disk image.
+  Disks are addressed in 512-byte sectors, numbered from zero.
+  This sector number is called the **logical block address** (LBA).
+* A **memory address**, which says where the bytes end up in guest memory once they've been read.
+
+The BIOS picks both for stage 1: LBA 0, loaded at `0x7C00`.
+For stage 2, stage 1 has to pick them itself.
+We put stage 2 in the very next sector, LBA 1, and load it at `0x8000`, just past the end of the boot sector.
+
+| Disk sector (LBA) | Offset in `disk.img` | Contents | Loaded by | Memory address |
+|-------------------|----------------------|----------|-----------|----------------|
+| 0                 | 0–511                | Stage 1  | BIOS      | `0x7C00`       |
+| 1                 | 512–1023             | Stage 2  | Stage 1   | `0x8000`       |
+
+Notice that nothing ties the two columns together.
+Stage 2 is 512 bytes into the disk image, but it runs at `0x8000`.
+We could load it at a different address without moving it on disk, or move it on disk without changing where it runs.
 
 ## The Code
 
-The assembly files for the new boot loaders are both in `labs/03-second-stage`.
+The source for this chapter is in `labs/03-second-stage`:
 
-The first stage, `stage1.asm` does a few things.
-First, it initializes registers and sets up the stack pointers:
+* `stage1.asm` is the boot sector.
+* `stage2.asm` is the second stage.
+* `serial.inc` holds the routine that prints a string to COM1.
+  Each stage includes its own copy, because neither stage can call code in the other.
+
+### Stage 1: get ready
+
+Stage 1 starts much like the boot sector in Chapter 1:
 
 ```{.asm include="../labs/03-second-stage/stage1.asm" snippet="init"}
 ```
 
-Next, it initializes the serial port and prints "stage 1: loading stage 2".
-Then, it loads the second sector from disk:
+* The far `jmp` sets `CS` to zero, so our code doesn't depend on which of the equivalent segment:offset pairs the BIOS used to reach `0x7C00`.
+* `DS` and `SS` are set to zero, so the addresses NASM computed from `org 0x7c00` are the real memory addresses.
+* The stack starts at `0x7C00` and grows down, away from both stages.
+* The BIOS passes the number of the drive it booted from in the `DL` register.
+  Stage 1 saves it right away, before the serial code reuses `DX` for port numbers.
+* `sti` turns interrupts back on, because the BIOS disk routine may rely on them.
+
+Stage 1 then sets up the serial port and prints `stage 1: loading stage 2`, so we know it's running before it tries the disk.
+
+### Stage 1: describe the read
+
+To read from disk, stage 1 calls a BIOS service with `INT 13h`.
+Older versions of this service locate sectors by cylinder, head, and sector numbers, which is awkward to work out.
+The *extended read* function, `AH = 42h`, takes an LBA instead.
+We describe the read in a 16-byte **disk address packet**:
+
+```{.asm include="../labs/03-second-stage/stage1.asm" snippet="disk-packet"}
+```
+
+The packet names both locations from the table above.
+`dq 1` is the disk location, LBA 1.
+`dw STAGE2_LOAD, 0x0000` is the memory address, written as an offset and a segment: `0000:8000`, which is `0x8000`.
+`STAGE2_LOAD` is defined near the top of the file:
+
+```{.asm include="../labs/03-second-stage/stage1.asm" snippet="address"}
+```
+
+You can find the packet in the built image.
+It sits at offset `0xC0` in the boot sector:
+
+```text
+000000c0  10 00 01 00 00 80 00 00  01 00 00 00 00 00 00 00  |................|
+```
+
+That's the size (`10`), a reserved byte, the sector count (`01 00`), the offset and segment (`00 80 00 00`), and the LBA (`01` followed by seven zero bytes).
+x86 stores multi-byte values with the low byte first, so `00 80` is `0x8000`.
+
+### Stage 1: read and jump
+
+With the packet ready, stage 1 makes the call:
 
 ```{.asm include="../labs/03-second-stage/stage1.asm" snippet="load"}
 ```
 
+The BIOS expects the drive number in `DL` and the packet's address in `DS:SI`.
+Stage 1 saves `DS` around the call, in case the BIOS changes it.
+`pop` doesn't change the flags, so the carry flag still says whether the read worked.
+
+If the carry flag is set, stage 1 prints `stage 1: disk read failed` and halts.
+Otherwise, stage 2 is now in memory at `0x8000`.
+Stage 1 puts the drive number back in `DL`, in case stage 2 wants to read more from the same disk, and jumps there.
+
+### Stage 2: pick up where stage 1 left off
+
+Stage 2 is short:
+
+```{.asm include="../labs/03-second-stage/stage2.asm" snippet="entry"}
+```
+
+The jump left the CPU in the state stage 1 set up:
+
+* The CPU is still in 16-bit real mode, with `CS` set to zero.
+* COM1 is configured, so stage 2 can print without setting it up again.
+* `SS:SP` still points to the stack below `0x7C00`.
+* `DL` holds the boot drive number.
+* Interrupts are enabled.
+
+Stage 2 doesn't rely on any other registers.
+It sets `DS` to zero, clears the direction flag so `lodsb` reads forward, prints its greeting, and halts.
+
+`stage2.asm` starts with `org 0x8000`.
+That line doesn't load anything; it tells NASM where the code *will* run, so label addresses come out right.
+For example, `mov si, greeting` assembles to `be 27 80`, which puts the address `0x8027` in `SI`.
+Stage 2’s `org` and stage 1’s `STAGE2_LOAD` must agree, and it's up to us to keep them in sync.
+
 ## Building and running
 
-To build the disk image, open a terminal prompt and change your working directory to the `labs/03-second-stage` directory, then simply run `make`, which should show the following:
+From the repository root, build the disk image and boot it in QEMU:
+
+```shell
+make -C labs/03-second-stage
+qemu-system-x86_64 -accel tcg -nographic -nic none \
+  -drive file=labs/03-second-stage/disk.img,format=raw
+```
+
+`make` prints the commands it runs:
 
 ```text
 nasm -f bin -o stage1.img stage1.asm
@@ -43,17 +145,11 @@ nasm -f bin -o stage2.img stage2.asm
 cat stage1.img stage2.img > disk.img
 ```
 
-Since both images are padded to 512 bytes, we simply use `cat` to combine them into one disk image.
-The first disk sector is stage 1, and the second sector is stage 2.
+Each stage is padded to exactly 512 bytes, so `cat` lines them up in the layout from the table.
+If stage 2 grows past one sector, the `times` line at the end of `stage2.asm` would need a negative count, and NASM stops with an error.
+That's the right outcome, because stage 1 only reads one sector.
 
-With that disk image in hand, go back to the repository root, and run QEMU:
-
-```shell
-qemu-system-x86_64 -accel tcg -nographic -nic none \
-  -drive file=labs/03-second-stage/disk.img,format=raw
-```
-
-That should print out something like the following:
+BIOS output may vary, but look for these lines:
 
 ```text
 SeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
@@ -62,31 +158,60 @@ stage 1: loading stage 2
 stage 2: hello
 ```
 
-This shows the greeting from stage 1, and then the message from stage 2, proving that stage 2 was loaded.
-
+The first line from our code shows that stage 1 started.
+The second shows that the disk read worked and the jump reached stage 2.
+The guest halts after that.
+To quit, press **Ctrl+A**, release both keys, then press **x**.
 
 ## Exercise - Change the Greeting
 
-As an exercise, change the greeting, rebuild, and run QEMU to verify your new greeting shows up.
-The greeting is towards the end of the `stage2.asm` file:
+The stage 2 greeting is near the end of `stage2.asm`:
 
 ```{.asm include="../labs/03-second-stage/stage2.asm" snippet="greeting"}
 ```
 
-Change that to something of your preference, then rebuild the disk image using `make`.
-Then, run QEMU again, and verify your new greeting shows up.
-I changed the greeting to "I am alive".
-
-```shell
-qemu-system-x86_64 -accel tcg -nographic -nic none \
-  -drive file=labs/03-second-stage/disk.img,format=raw
-```
-
-That should print out something like the following:
+Change `hello` to something of your own, leaving the `13, 10, 0` at the end alone.
+Then run the same `make` and QEMU commands.
+I changed mine to "I am alive", and only the last line changed:
 
 ```text
-SeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
-Booting from Hard Disk..
 stage 1: loading stage 2
 stage 2: I am alive
 ```
+
+## Experiment - Break the Handoff
+
+To see that the two kinds of address are independent, try breaking each one.
+Make one change at a time and undo it before trying the next.
+
+1. **Read the wrong sector.**
+   In `stage1.asm`, change the LBA in the disk packet from `dq 1` to `dq 2`.
+   Our disk image has only two sectors, 0 and 1, so the BIOS reports an error:
+
+   ```text
+   stage 1: loading stage 2
+   stage 1: disk read failed
+   ```
+
+2. **Assume the wrong memory address.**
+   In `stage2.asm`, change `org 0x8000` to `org 0x9000`, but leave `STAGE2_LOAD` alone.
+   Stage 1 still loads stage 2 at `0x8000` and jumps there.
+   This time, only stage 1’s line appears:
+
+   ```text
+   stage 1: loading stage 2
+   ```
+
+   Stage 2’s code does run.
+   Its `call` instruction stores the distance to its target rather than an absolute address, so it still works.
+   But `mov si, greeting` now loads `0x9027`, where there's nothing but zeros, so stage 2 prints an empty string.
+   No error appears; the code quietly reads from the wrong place.
+
+The first mistake is easy to spot, because the BIOS checks the read.
+Nothing checks the second, and keeping those addresses in sync becomes more important as the loader grows.
+
+## Where we are
+
+We now boot code from beyond the first sector.
+Both stages still run in 16-bit real mode, the mode the BIOS left us in.
+In the next chapter, stage 2 will switch the CPU to 32-bit protected mode and print from 32-bit code.
