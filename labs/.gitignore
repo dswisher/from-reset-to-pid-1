@@ -3,3 +3,7 @@
 *.img
 !/01-boot-hello/boot.img
 
+*.o
+*.elf
+*.bin
+

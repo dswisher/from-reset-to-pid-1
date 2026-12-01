@@ -8,7 +8,7 @@ depends_on:
 
 # Choose the guest C library
 
-User programs in the guest need a C library: the text game uses one, TinyCC needs one to run, and programs that TinyCC builds inside the guest must link against one. TinyCC doesn't include a full C library. Use the requirement lists from the game and TinyCC cards to choose how the guest gets one, before the kernel's system-call interface takes shape in Chapter 8.
+User programs in the guest need a C library: the text game uses one, TinyCC needs one to run, and programs that TinyCC builds inside the guest must link against one. TinyCC doesn't include a full C library. Use the requirement lists from the game and TinyCC cards to choose how the guest gets one, before the kernel's system-call interface takes shape in Chapter 13.
 
 ## Walkthrough
 
@@ -19,7 +19,7 @@ User programs in the guest need a C library: the text game uses one, TinyCC need
    - **A minimal library of our own**, in the style of xv6's user library.
    - **PDCLib** or another small library, if it covers enough of the list.
 3. For each option, note its license, roughly how much code it adds, what it requires of our kernel, and how it builds with the `i686-elf` toolchain and with TinyCC.
-4. Consider a staged plan, such as a minimal library of our own for Chapters 8 and 9 and a ported library for Chapter 10. Check that the earlier library's system calls wouldn't have to be redesigned for the later one.
+4. Consider a staged plan, such as a minimal library of our own for Chapters 13–20 (user mode through the game) and a ported library for the compiler in Chapters 21 and 22. Check that the earlier library's system calls wouldn't have to be redesigned for the later one.
 
 ## Acceptance criteria
 

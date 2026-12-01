@@ -52,3 +52,6 @@ The board uses colors to indicate work category, not status. The board columns i
 
 * Linux from Scratch
 * [Rob Landley's Talks](https://landley.net/talks/), specifically [Tutorial: Building the Simplest Possible Linux System](https://www.youtube.com/watch?v=Sk9TatW9ino). His [home page](https://landley.net/) has other interesting bits.
+* OSDev Wiki: [Creating an Operating System](https://wiki.osdev.org/Creating_an_Operating_System)
+* [Operating Systems: Three Easy Pieces](http://ostep.org/) by Remzi H. Arpaci-Dusseau and Andrea C. Arpaci-Dusseau, also on Kindle
+

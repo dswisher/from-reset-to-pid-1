@@ -16,6 +16,7 @@ Write Chapter 6. Where does the loader's job end? Have stage 2 load a separately
 - [ ] The walkthrough documents what the kernel can assume on entry: CPU mode and segments, stack, interrupt state, and any guarantees about memory initialization. It identifies which setup the kernel still owns.
 - [ ] Tested `make` and QEMU commands produce a short transcript with distinct loader and kernel messages. Readers can change the kernel greeting, rebuild, and see only that line change.
 - [ ] The chapter renders legibly in the PDF and points ahead to handling a CPU exception.
+- [ ] The kernel memory layout is decided and recorded (see the design note below), and the open question about it in `book/outline.md` is resolved.
 
 Keep the kernel to a serial greeting and halt. Exception handling, paging, filesystems, and the Linux handoff are out of scope.
 
@@ -38,7 +39,7 @@ Once A20 is on, protected mode's flat 4 GB segments reach all guest RAM (128 MB 
 
 - This gives the kernel a permanent home that later chapters won't have to move. It's the conventional address used by Linux and Multiboot loaders, and it keeps low memory free for the loader and BIOS data.
 - It gives stage 2's C code its first real job, and the chapter's question answers itself: the loader's job ends once the kernel is in place and the CPU is in the documented state.
-- The low buffer caps the kernel at roughly 500 KB, which is plenty for a long time. The RAM filesystem image in Chapter 8 can reuse the same copy in chunks. Alternatives for later: unreal mode, or an ATA PIO disk driver in stage 2.
+- The low buffer caps the kernel at roughly 500 KB, which is plenty for a long time. The RAM disk image in Chapter 14 can reuse the same copy in chunks. Alternatives for later: unreal mode, or an ATA PIO disk driver in stage 2.
 
 **Simpler alternative:** link and load the kernel at `0x10000` and jump straight there. No A20 work or copy is needed now, but the kernel will have to be relinked and the loader changed later.
 
@@ -66,13 +67,32 @@ What the kernel can assume on entry:
 - The kernel image copied to `0x100000`, with execution starting at its first byte. `.bss` is not zeroed.
 - Optionally, a magic value in `EAX` so the kernel can tell it was started by our loader. `EBX` can later carry a pointer to boot information, such as a memory map.
 
-What the kernel still owns: its stack, its GDT, zeroing `.bss`, the interrupt table (Chapter 7), and paging (Chapter 8).
+What the kernel still owns: its stack, its GDT, zeroing `.bss`, the interrupt table (Chapter 7), and paging (Chapter 10).
 
 ### Compiler support routines
 
 - GCC can emit calls to `memcpy`, `memset`, `memmove`, and `memcmp` even with `-ffreestanding`, for example when copying a struct. The freestanding environment has to provide them. Stage 2's copy to `0x100000` is a natural place to add small C versions of `memcpy` and `memset`. The kernel will need its own copies.
 - Some operations on 32-bit x86, such as 64-bit division, call helpers in `libgcc`. Link it when needed, using the path from `i686-elf-gcc -print-libgcc-file-name`.
 
+### Kernel memory layout (decide in this card)
+
+Decide the kernel's long-term memory layout now, even though paging doesn't arrive until Chapter 10. The kernel's link address, the handoff contract, and the user address space in Chapters 13–15 all depend on it, and changing it later means relinking the kernel and rewriting chapters.
+
+Two options:
+
+- **Identity-mapped:** the kernel runs at the physical address it's loaded at, `0x100000`, before and after paging. It's simplest to explain, but user programs then have to share the low part of the address space with the kernel, and every process needs the kernel mapped at those same low addresses.
+- **Higher half:** the kernel is loaded at physical `0x100000` but linked to run at a high virtual address, such as `0xC0100000` (Linux's 3 GB/1 GB split) or `0x80100000` (xv6). User programs get everything below the kernel base. The kernel's entry code turns on a temporary page table before jumping to its high addresses, as xv6's `entry.S` does.
+
+**Recommended: higher half.** It matches xv6 and Linux, so readers can compare our code with theirs, and it gives user programs a clean, conventional address range.
+
+Choosing the higher half doesn't make this chapter harder. The loader contract stays the same either way: paging off, kernel image at physical `0x100000`, jump to its physical entry point. Chapter 6's kernel can link at `0x100000` with paging off. In Chapter 10, the linker script gets separate load and run addresses (`AT()`), and the entry stub turns on paging. Neither the loader nor the disk layout has to change.
+
+Record these choices in the walkthrough or the lab README:
+
+- Kernel physical load address and virtual base address.
+- The user address range, including leaving the page at address zero unmapped so null pointers fault.
+- Which physical memory stays reserved: the first 1 MB, the loader, and any boot information the loader leaves behind, such as the Chapter 9 memory map.
+
 ### Looking ahead
 
-The kernel will need to know how much RAM exists before Chapter 8 sets up paging and allocation. That information comes from the BIOS (`INT 15h`, `EAX = E820h`), so the loader must collect it in real mode and pass it through the handoff. It isn't needed for this card, but the `EBX` boot-information pointer above leaves room for it.
+The kernel will need to know how much RAM exists before Chapter 9 sets up allocation and Chapter 10 turns on paging. That information comes from the BIOS (`INT 15h`, `EAX = E820h`), so the loader must collect it in real mode and pass it through the handoff. It isn't needed for this card, but the `EBX` boot-information pointer above leaves room for it.

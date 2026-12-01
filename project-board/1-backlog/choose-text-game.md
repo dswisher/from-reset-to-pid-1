@@ -5,7 +5,7 @@ color: purple
 
 # Choose the text game
 
-The capstone builds and plays a small open-source text game inside the guest, and Chapter 9 runs a host-built copy from the shell. Choose that game now and use its source to work out what the guest's C library and kernel must provide. The outline suggests something like `trek`: dependency-light, and playable over a serial console without a full-screen terminal library such as curses.
+The capstone builds and plays a small open-source text game inside the guest, and Chapter 20 runs a host-built copy from the shell. Choose that game now and use its source to work out what the guest's C library and kernel must provide. The outline suggests something like `trek`: dependency-light, and playable over a serial console without a full-screen terminal library such as curses.
 
 ## Walkthrough
 
