@@ -2,7 +2,7 @@
 .PHONY: serve pdf clean
 
 QUARTO_FILES := _quarto.yml $(wildcard *.qmd) $(wildcard filters/*.lua)
-LAB_FILES    := $(wildcard ../labs/*/*.asm ../labs/*/*.inc ../labs/*/*.c ../labs/*/*.ld)
+LAB_FILES    := $(wildcard ../labs/*/*.asm ../labs/*/*.inc ../labs/*/*.c ../labs/*/*.ld ../labs/*/Makefile)
 
 serve:
 	quarto preview --to html

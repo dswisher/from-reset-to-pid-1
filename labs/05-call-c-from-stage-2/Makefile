@@ -3,7 +3,7 @@ STAGE2_SECTORS := 1
 CROSS_COMPILE := i686-elf-
 
 .DELETE_ON_ERROR:
-.PHONY: clean
+.PHONY: clean run
 
 disk.img: stage1.img stage2.img
 	cat $^ > $@
@@ -41,3 +41,10 @@ stage2.img: stage2.bin Makefile
 
 clean:
 	rm -f disk.img stage1.img stage2.img stage2.bin stage2.elf stage2-asm.o stage2-c.o
+
+QEMU := qemu-system-x86_64
+QEMU_FLAGS := -accel tcg -nographic -nic none
+
+# Build the image if needed, then boot it. To quit QEMU, press Ctrl+A, then x.
+run: disk.img
+	$(QEMU) $(QEMU_FLAGS) -drive file=$<,format=raw

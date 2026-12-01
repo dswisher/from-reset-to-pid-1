@@ -12,6 +12,7 @@ book:
     - 03-load-a-second-stage.qmd
     - 04-protected-mode.qmd
     - 05-call-c-from-stage-2.qmd
+    - 06-boot-our-own-kernel.qmd
 
 format:
   typst:

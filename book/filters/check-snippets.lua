@@ -1,8 +1,9 @@
 -- Return the text of a line that holds only a comment, for the comment
 -- styles used in the labs: `; ...` (NASM), `// ...` and `/* ... */` (C and
--- linker scripts).
+-- linker scripts), and `# ...` (Makefiles).
 local function comment_text(line)
   return line:match("^%s*;%s*(.-)%s*$")
+    or line:match("^%s*#%s*(.-)%s*$")
     or line:match("^%s*//%s*(.-)%s*$")
     or line:match("^%s*/%*%s*(.-)%s*%*/%s*$")
 end

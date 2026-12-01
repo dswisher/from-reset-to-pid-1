@@ -1,0 +1,352 @@
+# Boot Our Own Kernel
+
+## Background
+
+In Chapter 5, stage 2 entered protected mode and called a C function.
+That C code was still part of the loader: stage 1 read it from disk along with the mode-switch assembly, as one binary.
+This time, stage 2 will load a second, separately built program, our **kernel**, and hand it the CPU.
+
+That raises the question for this chapter: where does the loader's job end?
+Our answer is a short list of promises called the **handoff contract**.
+The loader's job is done once the kernel's bytes are at a documented address and the CPU is in a documented state.
+Everything after that belongs to the kernel.
+
+### Why a separate program?
+
+The loader and the kernel have different lifetimes.
+The loader runs once, mostly in real mode, and leans on the BIOS.
+The kernel runs for as long as the machine is up and can't call the BIOS at all.
+Building them separately keeps those worlds apart.
+The kernel is linked at its own address, has its own entry code and serial routine, and doesn't share a single symbol with the loader.
+The only thing connecting them is the contract.
+
+### The 1 MB problem
+
+A kernel conventionally lives at physical address `0x100000`, the first byte above 1 MB.
+Linux and Multiboot loaders use that address, and it keeps the crowded low memory free for the BIOS and the loader.
+Two limits stand in the way:
+
+- **BIOS disk reads only reach real-mode addresses.**
+  `INT 13h` writes to a buffer given as a segment and an offset, so it can't put data at or above 1 MB.
+  Usable low memory runs from about `0x500` to `0x9FC00`.
+  The range from `0xA0000` up to 1 MB is video memory and ROM.
+- **The A20 line must be on to reach addresses at or above 1 MB.**
+  Early PCs had only 20 address lines, and some software relied on addresses wrapping around at 1 MB.
+  To stay compatible, later PCs could force address bit 20, the **A20 line**, to zero.
+  With A20 off, `0x100500` is really `0x000500`.
+
+Neither limit is permanent.
+The BIOS limit applies only to where the BIOS can write, and A20 is a switch we can turn on.
+So stage 2 works in two steps:
+
+1. In real mode, while the BIOS can still help, it reads the kernel into a low **buffer** at `0x10000` and makes sure A20 is on.
+2. In protected mode, its C code copies the kernel from the buffer to `0x100000` and jumps to it.
+
+Protected mode's flat segments reach the full 32-bit address range, so the copy can write anywhere in guest RAM (128 MB by default in QEMU).
+
+### Three places for one kernel
+
+In Chapter 3, stage 2 had two locations: where it sat on disk and where it ran in memory.
+The kernel has three:
+
+::: {.keep-together}
+| LBA   | Contents | Loaded by | Memory address             |
+|-------|----------|-----------|----------------------------|
+| 0     | Stage 1  | BIOS      | `0x7C00`                   |
+| 1–4   | Stage 2  | Stage 1   | `0x8000`                   |
+| 5–132 | Kernel   | Stage 2   | `0x10000`, then `0x100000` |
+:::
+
+The kernel's **disk location** is LBA 5, right after stage 2's four sectors, or byte offset 2560 in `disk.img`.
+Its **buffer** at `0x10000` is a temporary stop chosen for the BIOS's sake.
+Its **load address**, `0x100000`, is where it runs, and the only one of the three the kernel itself knows about.
+
+## The Code
+
+This lab lives in `labs/06-boot-our-own-kernel` and leaves Chapter 5 intact.
+Stage 1 is the same as in Chapter 5, except that the Makefile now tells it to read four sectors of stage 2 instead of one.
+There are three new pieces:
+
+- Stage 2's real-mode code reads the kernel from disk and turns on A20.
+- Stage 2's C code copies the kernel to `0x100000` and jumps to it.
+- The kernel itself, in `kernel-entry.asm`, `kernel.c`, and `kernel.ld`.
+
+### One place for the layout
+
+The table above depends on several numbers that stage 1, stage 2, the kernel, and the linker scripts all have to agree on.
+They're defined once, at the top of the Makefile:
+
+::: {.keep-together}
+```{.makefile include="../labs/06-boot-our-own-kernel/Makefile" snippet="layout"}
+```
+:::
+
+The Makefile passes these to NASM and GCC as `-D` options, and the load addresses to the linker with `--defsym`.
+Stage 2 works out the kernel's disk location from them, and rejects a layout where the pieces would overlap:
+
+```{.asm include="../labs/06-boot-our-own-kernel/stage2.asm" snippet="layout-checks"}
+```
+
+The kernel only needs a few hundred bytes today.
+We reserve 128 sectors (64 KB) so it has room to grow, and so that the read loop below really does loop.
+
+### Read the kernel in real mode
+
+Stage 1 hands stage 2 the boot drive number in `DL`.
+Stage 2 saves it before printing, since the serial routine reuses `DX` for port numbers:
+
+::: {.keep-together}
+```{.asm include="../labs/06-boot-our-own-kernel/stage2.asm" snippet="entry"}
+```
+:::
+
+The kernel read uses the same `INT 13h` extended read as stage 1, but the disk address packet changes between requests, so it lives in stage 2's writable data:
+
+::: {.keep-together}
+```{.asm include="../labs/06-boot-our-own-kernel/stage2.asm" snippet="kernel-packet"}
+```
+:::
+
+A single request has limits.
+Some BIOSes accept at most 127 sectors per call, and a buffer shouldn't cross a 64 KB boundary.
+So stage 2 reads in chunks of 64 sectors (32 KB).
+The buffer starts on a 64 KB boundary, and each chunk starts at offset zero in a new segment, so no chunk ever straddles one:
+
+```{.asm include="../labs/06-boot-our-own-kernel/stage2.asm" snippet="read-kernel"}
+```
+
+After each successful read, stage 2 subtracts the chunk from the sectors left and moves both locations forward.
+The LBA advances by the number of sectors read.
+The segment advances by 32 per sector, because a segment counts in 16-byte paragraphs and a sector is 512 bytes.
+For our 128 sectors, that means two reads: LBAs 5–68 into `1000:0000` (`0x10000`), then LBAs 69–132 into `1800:0000` (`0x18000`).
+As in stage 1, the carry flag is checked after every request, and a failure prints `stage 2: kernel read failed` and halts.
+
+All of this happens *before* the switch to protected mode.
+Once stage 2 sets `CR0.PE`, the BIOS is out of reach, so every byte the kernel needs must already be in memory.
+
+### Turn on A20
+
+QEMU with SeaBIOS starts the guest with A20 already on, but other firmware and real hardware may not.
+Stage 2 checks, and fixes it if it can:
+
+::: {.keep-together}
+```{.asm include="../labs/06-boot-our-own-kernel/stage2.asm" snippet="a20"}
+```
+:::
+
+The check writes different bytes to two addresses exactly 1 MB apart, `0x000500` and `0x100500`.
+If the second write lands on top of the first, the addresses wrap, and A20 is off:
+
+::: {.keep-together}
+```{.asm include="../labs/06-boot-our-own-kernel/stage2.asm" snippet="a20-check"}
+```
+:::
+
+In real mode, `FFFF:0510` is `0xFFFF0 + 0x510`, which is `0x100500`: one of the few real-mode addresses above 1 MB.
+If A20 is off, stage 2 sets bit 1 of system control port `0x92`, the "fast A20" switch on most PCs, and checks again.
+Bit 0 of the same port resets the CPU, so stage 2 makes sure to clear it.
+If A20 still won't turn on, stage 2 prints `stage 2: cannot enable A20` and halts rather than letting the copy quietly overwrite low memory.
+There are older ways to enable A20, through the keyboard controller or a BIOS call, but we don't need them in QEMU.
+
+Then stage 2 switches to protected mode and calls `stage2_main`, exactly as in Chapter 5.
+
+### Copy the kernel in C
+
+Stage 2's C code has its first real job:
+
+::: {.keep-together}
+```{.c include="../labs/06-boot-our-own-kernel/stage2.c" snippet="main"}
+```
+:::
+
+`KERNEL_LOAD`, `KERNEL_BUFFER`, and `KERNEL_SECTORS` come from the Makefile.
+The copy moves the whole 64 KB reservation, padding and all.
+That's more than the kernel needs, but it's simple, and the padding is only zeros.
+
+There's no C library, so `memcpy` is ours too:
+
+```{.c include="../labs/06-boot-our-own-kernel/stage2.c" snippet="support"}
+```
+
+Even in freestanding mode, GCC may emit calls to `memcpy`, `memset`, `memmove`, and `memcmp` on its own, for example to copy a large structure.
+The freestanding environment is expected to provide them.
+Stage 2 supplies the two it's most likely to need.
+The kernel will need its own copies once it uses them, since it can't call into the loader.
+
+A related trap: some operations on 32-bit x86, such as 64-bit division, compile to calls into `libgcc`, the compiler's support library.
+We don't use any yet.
+When we do, we'll link `libgcc` explicitly, using the path that `i686-elf-gcc -print-libgcc-file-name` prints.
+
+### Hand over the CPU
+
+The last thing stage 2 does is jump to the kernel.
+C can't set registers directly, so it calls a small assembly routine that never returns:
+
+::: {.keep-together}
+```{.asm include="../labs/06-boot-our-own-kernel/stage2.asm" snippet="enter-kernel"}
+```
+:::
+
+`EAX` carries a **magic number**, so the kernel can tell that our loader started it rather than something else.
+`0x31444950` spells `PID1` when stored in memory, low byte first.
+`EBX` is zero for now.
+In Chapter 9, it will carry a pointer to boot information, such as the memory map.
+The jump is not a call: there's no return address, and the loader never runs again.
+
+### The kernel's entry point
+
+The kernel is built the same way as Chapter 5's stage 2: assembly and C objects, a linker script, and `objcopy` to make a flat binary.
+Its linker script places the entry code first, at `KERNEL_LOAD`:
+
+::: {.keep-together}
+```{.text include="../labs/06-boot-our-own-kernel/kernel.ld"}
+```
+:::
+
+Unlike stage 2, the kernel has a **`.bss`** section: storage for global variables that start out as zero.
+Its first occupant is the kernel's own 16 KB stack.
+`objcopy -O binary` doesn't store `.bss` in the image; it's just a range of addresses after `.data`.
+The linker script marks the range with `__bss_start` and `__bss_end`, and the entry code fills it with zeros:
+
+::: {.keep-together}
+```{.asm include="../labs/06-boot-our-own-kernel/kernel-entry.asm" snippet="entry"}
+```
+:::
+
+The kernel takes nothing on trust.
+It sets `ESP` to a stack it owns before doing anything else, clears the direction flag itself, and zeros `.bss` before any C code can read a global.
+It saves the magic number in `ESI` first, because `rep stosb` stores the value in `EAX`.
+Then it calls `kernel_main` with the magic number as its argument.
+As before, `ESP` must be a multiple of 16 just before `call`, so the entry code pads the stack by 12 bytes before pushing the 4-byte argument.
+
+Left to itself, `ld` warns that the program has a segment that's readable, writable, and executable.
+That matters for programs loaded by an operating system, but our flat binaries don't have separate segments at all, so the Makefile passes `--no-warn-rwx-segments` to `ld`.
+
+### Print from the kernel
+
+The loader's serial routine stays behind in stage 2.
+The kernel writes to COM1 in C instead, using two tiny wrappers around the `in` and `out` instructions:
+
+```{.c include="../labs/06-boot-our-own-kernel/kernel.c" snippet="ports"}
+```
+
+C has no way to name an I/O port, so the wrappers use GCC's **inline assembly**.
+The constraints put the value in `AL` (`"a"`) and the port number in `DX` or an immediate (`"Nd"`), the operands those instructions require.
+With those, the serial code is a C version of the polling loop in `serial.inc`:
+
+```{.c include="../labs/06-boot-our-own-kernel/kernel.c" snippet="serial"}
+```
+
+The kernel doesn't configure COM1; the contract says the loader already did.
+Then `kernel_main` checks the magic number and greets us:
+
+```{.c include="../labs/06-boot-our-own-kernel/kernel.c" snippet="main"}
+```
+
+If `kernel_main` returns, the entry code halts the CPU.
+
+## The Kernel's Memory Layout
+
+Paging doesn't arrive until Chapter 10, but where the kernel lives in the long run affects its link address, the handoff contract, and the user address space in Chapters 13 through 15.
+So we decide it now.
+
+There are two common designs.
+An **identity-mapped** kernel runs at the same address it was loaded at, `0x100000`, before and after paging.
+That's simple, but user programs then have to share the low part of the address space with the kernel.
+A **higher-half** kernel is still loaded at physical `0x100000`, but once paging is on it runs at a high virtual address, and user programs get everything below it.
+
+We'll use a higher-half kernel, as Linux and xv6 do:
+
+- **Physical load address:** `0x100000`, the address in the handoff contract.
+- **Virtual base:** `0xC0000000`. Once paging is on, physical address `p` is visible to the kernel at `0xC0000000 + p`, so the kernel runs at `0xC0100000`. This is Linux's split of 3 GB for user programs and 1 GB for the kernel. xv6 uses `0x80000000`, so when comparing its code with ours, expect that one constant to differ.
+- **User addresses:** `0x00001000` up to `0xBFFFFFFF`. The page at address zero is never mapped, so a null pointer dereference faults instead of reading whatever happens to be there.
+- **Reserved physical memory:** the first 1 MB, which holds the BIOS data, video memory and ROM, the loader, and any boot information the loader leaves behind, such as Chapter 9's memory map. Above that, the kernel image and its `.bss`, starting at `0x100000`.
+
+None of this changes the loader.
+Chapter 6's kernel runs with paging off, so it links at `0x100000`.
+In Chapter 10, the linker script will give the kernel separate run and load addresses, and the kernel's entry code will turn on a temporary page table before jumping to its high addresses, as xv6's `entry.S` does.
+The loader keeps copying to `0x100000` and jumping to the first byte there.
+
+## Building and running
+
+From the repository root, build the image and boot it in QEMU:
+
+```shell
+make -C labs/06-boot-our-own-kernel
+qemu-system-x86_64 -accel tcg -nographic -nic none \
+  -drive file=labs/06-boot-our-own-kernel/disk.img,format=raw
+```
+
+The Makefile builds stage 1, stage 2, and the kernel separately, pads each one to the sectors reserved for it, and joins them into `disk.img`.
+If stage 2 or the kernel outgrows its reservation, the build stops.
+For example, setting `STAGE2_SECTORS` to 1 gives:
+
+```text
+stage2.bin is 556 bytes; only 512 bytes are reserved
+```
+
+BIOS output may vary, but look for these four lines:
+
+```text
+stage 1 (real mode): loading stage 2
+stage 2: loading kernel
+stage 2 (C): copying kernel to 0x100000
+kernel: hello
+```
+
+The first three lines come from the loader: stage 1, stage 2's real-mode code, and stage 2's C code.
+The last line comes from a different program, linked at a different address and loaded from a different part of the disk.
+QEMU stays open after the guest halts.
+To quit, press **Ctrl+A**, release both keys, then press **x**.
+
+## Exercise - Change the Greeting
+
+In `labs/06-boot-our-own-kernel/kernel.c`, replace `hello` in `kernel_main` with a short message of your own.
+Keep the `\r\n` at the end.
+Run the same `make` and QEMU commands again.
+`make` rebuilds only the kernel and the disk image; the loader's files are untouched.
+Only the last line should change.
+
+## Experiment - Break the Contract
+
+In `stage2_enter_kernel`, change `mov eax, BOOT_MAGIC` to `xor eax, eax`, then rebuild and boot.
+The kernel still runs, but it notices that it wasn't given the magic number:
+
+```text
+stage 2 (C): copying kernel to 0x100000
+kernel: not started by our loader
+kernel: hello
+```
+
+Nothing else in the contract is checked this way.
+If the loader got the load address or the CPU state wrong, the kernel couldn't detect it; most likely, it would print nothing.
+That's why the contract is written down.
+Undo the change before moving on.
+
+## Where we are
+
+Our loader now starts a kernel we wrote and built separately.
+This is the handoff between the two programs:
+
+::: {.callout-note}
+## Handoff: stage 2 → kernel
+
+- **Runs next:** the kernel, at its first byte, `0x100000`.
+- **CPU mode:** 32-bit protected mode with paging off and A20 on.
+- **Segments:** flat 4 GB segments from the loader's GDT. `CS` is `0x08`; `DS`, `ES`, `FS`, `GS`, and `SS` are `0x10`.
+- **Stack:** none promised. `ESP` still points into the loader's stack below `0x7C00`, but the kernel must set its own.
+- **Registers:** `EAX` holds `0x31444950`. `EBX` is zero, reserved for a boot information pointer. Don't rely on any other register or flag, including the direction flag.
+- **Interrupts:** disabled, with no protected-mode interrupt table. A non-maskable interrupt or a CPU exception would most likely reset the machine.
+- **Devices:** COM1 is configured for 115200 baud, 8 data bits, no parity, 1 stop bit. The BIOS can't be called.
+- **Memory:** the kernel image is at `0x100000`, followed by the rest of its 64 KB reservation. `.bss` is not zeroed, and no other memory is cleared. The loader's code, GDT, and buffer are still below `0x20000`.
+:::
+
+The rest belongs to the kernel.
+It already sets up its own stack and zeros its `.bss`.
+It still owns:
+
+- **Its GDT.** The loader's GDT lives in stage 2's memory. The kernel must load its own before it reuses low memory.
+- **The interrupt table**, in Chapter 7.
+- **Paging**, in Chapter 10.
+
+In the next chapter, the kernel will install an interrupt table, deliberately trigger a CPU exception, and report it over serial instead of letting the machine reset.
