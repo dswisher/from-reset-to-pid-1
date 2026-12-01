@@ -185,3 +185,24 @@ Booting from Hard Disk..
 boot: happy holidays
 ```
 
+## Where we are
+
+We've booted our own code: the BIOS found our boot sector, loaded it, and jumped to it.
+Each chapter that runs new code ends with a summary like the one below: what the code that just ran leaves behind for whatever runs next.
+Here, the BIOS hands off to our boot sector:
+
+::: {.callout-note}
+## Handoff: BIOS → boot sector
+
+- **Runs next:** the boot sector, loaded at physical address `0x7C00`.
+  The BIOS reaches it only if the sector ends in the bytes `55 aa`.
+- **CPU mode:** 16-bit real mode.
+  `CS:IP` points to `0x7C00`, but the exact segment:offset pair can vary, which is why `boot.asm` starts with a far jump.
+- **Stack:** whatever the BIOS was using. Our code sets up its own.
+- **Registers:** `DL` holds the boot drive number. Don't rely on any other register.
+- **Interrupts:** whatever the BIOS left. Our code turns them off with `cli`.
+- **Devices:** nothing is promised about COM1, so our code configures it before printing.
+:::
+
+In the next chapter, we'll pause the guest at the moment the BIOS hands control to the boot sector and look at what's in memory.
+

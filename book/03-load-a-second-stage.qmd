@@ -113,16 +113,9 @@ Stage 2 is short:
 ```{.asm include="../labs/03-second-stage/stage2.asm" snippet="entry"}
 ```
 
-The jump left the CPU in the state stage 1 set up:
-
-* The CPU is still in 16-bit real mode, with `CS` set to zero.
-* COM1 is configured, so stage 2 can print without setting it up again.
-* `SS:SP` still points to the stack below `0x7C00`.
-* `DL` holds the boot drive number.
-* Interrupts are enabled.
-
-Stage 2 doesn't rely on any other registers.
-It sets `DS` to zero, clears the direction flag so `lodsb` reads forward, prints its greeting, and halts.
+The jump leaves the CPU in the state stage 1 set up; the handoff summary at the end of this chapter lists it.
+Stage 2 relies on only part of that state: real mode with `CS` set to zero, a working stack for `call`, and COM1 already configured.
+It sets `DS` to zero itself, clears the direction flag so `lodsb` reads forward, prints its greeting, and halts.
 
 `stage2.asm` starts with `org 0x8000`.
 That line doesn't load anything; it tells NASM where the code *will* run, so label addresses come out right.
@@ -216,5 +209,19 @@ Nothing checks the second, and keeping those addresses in sync becomes more impo
 ## Where we are
 
 We now boot code from beyond the first sector.
+Stage 1 left stage 2 with this state:
+
+::: {.callout-note}
+## Handoff: stage 1 → stage 2
+
+- **Runs next:** stage 2, at `0000:8000`.
+- **CPU mode:** 16-bit real mode, with `CS` set to zero.
+- **Stack:** `SS:SP` is `0000:7C00`, growing down.
+- **Registers:** `DL` holds the boot drive number. Stage 2 shouldn't rely on any other register.
+- **Interrupts:** enabled.
+- **Devices:** COM1 is configured for 115200 baud, 8 data bits, no parity, 1 stop bit.
+- **Memory:** stage 1 is still at `0x7C00`, and stage 2 is one sector at `0x8000`.
+:::
+
 Both stages still run in 16-bit real mode, the mode the BIOS left us in.
 In the next chapter, stage 2 will switch the CPU to 32-bit protected mode and print from 32-bit code.

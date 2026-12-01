@@ -107,4 +107,21 @@ Change `hello` to a short message of your own, leaving the real-mode greeting an
 Build and boot again with the same commands.
 Only the last line should change.
 
+## Where we are
+
+Stage 2 now switches the CPU into 32-bit protected mode and keeps running there.
+This handoff happens inside stage 2, from its real-mode code to its 32-bit entry point:
+
+::: {.callout-note}
+## Handoff: real-mode stage 2 → 32-bit entry point
+
+- **Runs next:** `protected_entry`, reached by the far jump.
+- **CPU mode:** 32-bit protected mode with paging off. `CS` is the flat code selector, `0x08`.
+- **Segments:** the GDT is loaded, but `DS`, `ES`, `FS`, `GS`, and `SS` still hold their real-mode values until `protected_entry` loads the flat data selector, `0x10`.
+- **Stack:** not usable until `protected_entry` sets `SS` and `ESP`. It uses `0x7C00`, growing down.
+- **Interrupts:** disabled with `cli`, and there's no protected-mode interrupt table.
+- **Devices:** COM1 is still configured from stage 1. The BIOS can no longer be called.
+- **Memory:** both stages are still at `0x7C00` and `0x8000`. Everything we use is below 1 MB.
+:::
+
 In the next chapter, we'll use this same 32-bit entry point and stack to call our first C function.

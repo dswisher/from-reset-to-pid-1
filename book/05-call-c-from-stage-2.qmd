@@ -137,4 +137,21 @@ Keep the `\r\n` at the end so the terminal starts a new line.
 Run the same `make` and QEMU commands again.
 Only the last line should change; that's how you can tell the rebuilt C code ran without using a debugger.
 
+## Where we are
+
+Stage 2 now runs C, without an operating system or a C library underneath it.
+This handoff happens inside stage 2, from its 32-bit assembly to C:
+
+::: {.callout-note}
+## Handoff: assembly → `stage2_main`
+
+- **Runs next:** `stage2_main`, called from `protected_entry`.
+- **CPU mode:** 32-bit protected mode with paging off and flat segments. `CS` is `0x08`; `DS`, `ES`, `FS`, `GS`, and `SS` are `0x10`.
+- **Stack:** `ESP` was `0x7C00`, a multiple of 16, just before `call`. The C function starts with its return address at `0x7BFC`.
+- **Flags:** the direction flag is clear, as the calling convention requires.
+- **Interrupts:** disabled, with no protected-mode interrupt table.
+- **Memory:** no `.bss` to zero (the linker rejects one). Code, read-only data, and initialized data are wherever the linker placed them, starting at `0x8000`.
+- **Library:** none. The only helper C can call is `stage2_serial_puts`. If `stage2_main` returns, the CPU halts.
+:::
+
 In the next chapter, stage 2 will load a separate kernel and hand it control.

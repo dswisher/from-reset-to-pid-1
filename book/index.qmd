@@ -1,6 +1,44 @@
 # Preface {.unnumbered}
 
 This is a journey to learn more about how Linux works under the hood.
-Rather than just picking apart the Linux code (which is all open source), this takes a different path: building
-something similar from the ground up, to see how it is put together.
+Rather than just picking apart the Linux code (which is all open source), this takes a different path: building something similar from the ground up, to see how it is put together.
 
+## Where we're going
+
+We start with a virtual PC that has nothing to run, and a boot sector that prints a single line.
+From there, we write a loader that starts a kernel of our own, then build up enough of an operating system to run a first user program, a shell, and a text game.
+The goal at the end is to compile a program inside the guest, using a C compiler that runs on our own system.
+
+Linux is the reference point along the way, but this isn't Linux.
+We borrow its ideas, not its binary interface, so Linux programs won't run on what we build.
+
+## The question at each step
+
+Booting is a chain of handoffs: firmware to boot sector, boot sector to loader, loader to kernel, kernel to the first program.
+At each one, we ask the same question: **who runs next, and what does the previous stage have to leave behind?**
+
+Each chapter that runs new code ends with a short handoff summary that answers it.
+Read together, the summaries show what each stage adds to the state of the machine.
+
+## What you need
+
+* A computer that can run QEMU, a command line, and a text editor.
+  I use an Apple Silicon Mac with Homebrew; the commands in the book are tested there.
+  Other hosts should work, but you may need to adjust the install steps.
+* QEMU, from Chapter 1.
+* NASM, an assembler, starting with the end of Chapter 1.
+* A cross-compiler for 32-bit x86, starting with Chapter 5.
+
+You don't need to know assembly language or operating system internals to start.
+Some C will help from Chapter 5 on.
+
+## How the book works
+
+Each chapter answers one question and comes with a lab in the `labs/` directory of the repository.
+Labs build on each other but don't change each other: each chapter's lab is a separate directory, so earlier chapters keep working as later ones add to them.
+Run commands from the repository root unless a chapter says otherwise.
+
+A runnable chapter ends with the commands to build and boot its lab, a short transcript of what you should see, and an exercise that changes one thing.
+Firmware output can vary between QEMU versions, so the transcripts focus on the lines our own code prints.
+
+To leave QEMU at any point, press **Ctrl+A**, release both keys, then press **x**.
