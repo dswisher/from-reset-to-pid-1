@@ -6,7 +6,7 @@ done: 2026-11-28
 
 # Write a Boot Sector
 
-Add to Chapter 1 of “The First Byte.” by having the user install nasm and change the greeting.
+Add to Chapter 1, “Meet the Machine,” by having the user install nasm and change the greeting.
 
 ## Acceptance criteria
 

@@ -5,9 +5,9 @@ depends_on:
   - qemu-boot-sector-hello
 ---
 
-# Catch the BIOS Handoff
+# Debug the BIOS Handoff
 
-Write Chapter 2 of “The First Byte.” Use the supplied disk image from Chapter 1 to show where the BIOS puts the boot sector and how to tell when control reaches it.
+Write Chapter 2, “Debug the BIOS Handoff.” Use the supplied disk image from Chapter 1 to show where the BIOS puts the boot sector and how to tell when control reaches it.
 
 ## Acceptance criteria
 
